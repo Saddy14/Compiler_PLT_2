@@ -1,0 +1,259 @@
+package myparser;
+
+import java_cup.runtime.*;
+
+action code {:
+    // Counter for temporary variables
+    int tempCount = 0;
+    
+    public String newTemp() {
+        tempCount++;
+        return "t" + tempCount;
+    }
+
+    public void emit(String s) {
+        System.out.println("    >>> CODE_GEN: " + s);
+    }
+    
+    public void trace(String rule) {
+        System.out.println(" Rule: " + rule);
+    }
+:};
+
+/* ---------------------- Terminals ---------------------- */
+terminal String     LIT_0, LIT_1;
+terminal String     ID;
+terminal String     CODE_LIT;
+
+terminal            KW_INT, KW_STR;
+terminal            KW_PUB, KW_PRI;
+
+terminal            SEMI, COMMA, ASSIGN;
+terminal            LPAREN, RPAREN;
+
+terminal            OP_PLUS, OP_TIMES;
+terminal            OP_NU_LT, OP_NU_GT, OP_NU_EQ, OP_NU_NEQ;
+
+terminal            B_START, B_END;
+terminal            KW_CLASS;
+terminal            KW_IF, KW_ELSE;
+
+/* ---------------------- Non Terminals ---------------------- */
+non terminal String  program, student_code;
+non terminal String  classes, classes_prime, class_decl;
+non terminal String  member_decls, variable_decls, variable_decls_prime, method_decls, method_decls_prime;
+non terminal String  variable_decl, method_decl, method_header, method_body;
+non terminal String  parameters, parameters_prime;
+non terminal String  statements, statements_prime, statement, statement_prime;
+non terminal String  expression, condition; 
+non terminal String  num;                   
+non terminal String  digit, type, modifier;
+
+/* ---------------------- Precedence ---------------------- */
+precedence left OP_PLUS;
+precedence left OP_TIMES;
+
+/* ---------------------- Grammar ---------------------- */
+
+start with program;
+
+/* Program Structure */
+program ::= student_code:sc B_START classes B_END
+    {: 
+       trace("program (Student Code: " + sc + ")");
+       System.out.println("--- PARSING FINISHED SUCCESSFULLY ---"); 
+    :}
+    ;
+
+student_code ::= CODE_LIT:c
+    {: 
+       trace("student_code (Found: " + c + ")");
+       if (!c.equals("874")) {
+           System.err.println("Error: Incorrect Student Code. Expected 874."); 
+       }
+       RESULT = c; 
+    :}
+    ;
+
+/* Classes */
+classes ::= classes_prime
+    {: trace("classes"); :}
+    ;
+
+classes_prime ::= 
+      class_decl classes_prime 
+      {: trace("classes_prime (Class found)"); :}
+    | /* empty */
+      {: trace("classes_prime (Empty/End of classes)"); :}
+    ;
+
+class_decl ::= KW_CLASS ID:id member_decls B_END
+    {: 
+       trace("class_decl (" + id + ")");
+       emit("CLASS_END " + id); 
+    :}
+    ;
+
+member_decls ::= variable_decls method_decls
+    {: trace("member_decls"); :}
+    ;
+
+/* Variable Declarations */
+variable_decls ::= variable_decls_prime
+    {: trace("variable_decls"); :}
+    ;
+
+variable_decls_prime ::= 
+      variable_decl variable_decls_prime 
+      {: trace("variable_decls_prime (Variable found)"); :}
+    | /* empty */
+      {: trace("variable_decls_prime (Empty/End of vars)"); :}
+    ;
+
+variable_decl ::= type:t ID:id SEMI
+    {: 
+       trace("variable_decl (" + t + " " + id + ")");
+       emit("DECLARE " + id + " : " + t); 
+    :}
+    ;
+
+/* Method Declarations */
+method_decls ::= method_decls_prime
+    {: trace("method_decls"); :}
+    ;
+
+method_decls_prime ::=
+      method_decl method_decls_prime
+      {: trace("method_decls_prime (Method found)"); :}
+    | /* empty */
+      {: trace("method_decls_prime (Empty/End of methods)"); :}
+    ;
+
+method_decl ::= method_header method_body
+    {: trace("method_decl"); :}
+    ;
+
+method_header ::= modifier:m type:t ID:id LPAREN parameters RPAREN
+    {: 
+       trace("method_header (" + m + " " + t + " " + id + ")");
+       emit("METHOD_START " + id); 
+    :}
+    ;
+
+method_body ::= B_START statements B_END
+    {: 
+       trace("method_body");
+       emit("METHOD_END"); 
+    :}
+    ;
+
+/* Parameters */
+parameters ::= 
+      ID:id parameters_prime 
+      {: trace("parameters (First param: " + id + ")"); :}
+    | /* empty */
+      {: trace("parameters (No params)"); :}
+    ;
+
+parameters_prime ::= 
+      COMMA ID:id parameters_prime 
+      {: trace("parameters_prime (Next param: " + id + ")"); :}
+    | /* empty */
+      {: trace("parameters_prime (End of params)"); :}
+    ;
+
+/* Statements */
+statements ::= statements_prime
+    {: trace("statements"); :}
+    ;
+
+statements_prime ::= 
+      statement statements_prime 
+      {: trace("statements_prime (Statement found)"); :}
+    | /* empty */
+      {: trace("statements_prime (End of statements)"); :}
+    ;
+
+/* --- ASSIGNMENT & CONTROL FLOW --- */
+statement ::= 
+      ID:id ASSIGN expression:e SEMI
+      {: 
+         trace("statement (Assignment to " + id + ")");
+         emit(id + " = " + e); 
+      :}
+    | KW_IF LPAREN condition:c RPAREN statements statement_prime
+      {: 
+         trace("statement (IF block)");
+         emit("IF_CHECK " + c); 
+      :}
+    ;
+
+statement_prime ::= 
+      B_END 
+      {: trace("statement_prime (IF end)"); :}
+    | KW_ELSE statements B_END
+      {: trace("statement_prime (ELSE block)"); :}
+    ;
+
+/* --- EXPRESSIONS --- */
+expression ::= 
+      expression:e1 OP_PLUS expression:e2
+      {: 
+         trace("expression (PLUS)");
+         String t = newTemp();
+         emit(t + " = " + e1 + " + " + e2);
+         RESULT = t; 
+      :}
+    | expression:e1 OP_TIMES expression:e2
+      {: 
+         trace("expression (TIMES)");
+         String t = newTemp();
+         emit(t + " = " + e1 + " * " + e2);
+         RESULT = t; 
+      :}
+    | num:n 
+      {: 
+         trace("expression (Number: " + n + ")");
+         RESULT = n; 
+      :}
+    | ID:id
+      {: 
+         trace("expression (ID: " + id + ")");
+         RESULT = id; 
+      :}
+    ;
+
+condition ::= 
+      expression:e1 OP_NU_LT expression:e2 
+      {: trace("condition (<)"); RESULT = e1 + " < " + e2; :}
+    | expression:e1 OP_NU_GT expression:e2 
+      {: trace("condition (>)"); RESULT = e1 + " > " + e2; :}
+    | expression:e1 OP_NU_EQ expression:e2 
+      {: trace("condition (=)"); RESULT = e1 + " == " + e2; :}
+    | expression:e1 OP_NU_NEQ expression:e2 
+      {: trace("condition (!=)"); RESULT = e1 + " != " + e2; :}
+    ;
+
+/* --- NUMBERS --- */
+num ::= 
+      num:n digit:d
+      {: 
+         trace("num (Recursive build: " + n + d + ")");
+         RESULT = n + d; 
+      :}
+    | digit:d
+      {: 
+         trace("num (Digit: " + d + ")");
+         RESULT = d; 
+      :}
+    ;
+
+/* Basic Types */
+digit ::= LIT_0 {: trace("digit (0)"); RESULT = "0"; :} 
+        | LIT_1 {: trace("digit (1)"); RESULT = "1"; :};
+
+type ::= KW_INT {: trace("type (int)"); RESULT = "int"; :} 
+       | KW_STR {: trace("type (str)"); RESULT = "str"; :};
+
+modifier ::= KW_PUB {: trace("modifier (pub)"); RESULT = "pub"; :} 
+           | KW_PRI {: trace("modifier (pri)"); RESULT = "pri"; :};
